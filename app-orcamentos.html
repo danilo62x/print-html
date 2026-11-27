@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Gráfica — Impressão &amp; Pedidos</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/print.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app" data-guard="true">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    let filters = { status: '' };
+
+    function buildColumns() {
+      const t = UI.t, icon = UI.icon;
+      return [
+        { key: 'code', header: t('quotes.code'), render: (q) => '<span class="font-medium text-heading">' + q.code + '</span>' },
+        { key: 'clientId', header: t('quotes.client'), sortable: false, render: (q) => Data.clientName(q.clientId) },
+        { key: 'productId', header: t('quotes.product'), sortable: false, render: (q) => { const p = Data.productById(q.productId); return '<span class="text-muted">' + (p ? p.name : '—') + '</span>'; } },
+        { key: 'qty', header: t('quotes.qty'), render: (q) => UI.fmtNum(q.qty) },
+        { key: 'estimate', header: t('quotes.estimate'), render: (q) => '<span class="font-semibold text-heading">' + UI.fmt(q.estimate) + '</span>' },
+        { key: 'status', header: t('quotes.status'), render: (q) => UI.quoteStatusPill(q.status, 'sm') },
+        { key: 'actions', header: '', sortable: false, render: (q) =>
+            q.orderId
+              ? '<span class="text-xs text-muted">' + t('quotes.alreadyOrder') + '</span>'
+              : '<div class="flex justify-end"><button type="button" data-convert="' + q.id + '" class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-themed px-3 text-xs font-medium text-body transition hover:border-brand-300 hover:text-brand-600">' + icon('refresh-cw', { size: 14 }) + t('quotes.convert') + '</button></div>' },
+      ];
+    }
+
+    function refreshTable() {
+      const rows = Query.filterQuotes(Print.get().quotes, filters);
+      UI.dataTable({ id: 'quotes-table', columns: buildColumns(), rows: rows, pageSize: 8, searchKeys: ['code'] });
+      UI.renderTable('quotes-table');
+    }
+
+    window.renderPage = function () {
+      const t = UI.t;
+      const sel = 'h-10 rounded-lg border border-themed bg-card-bg px-3 text-sm text-body focus-ring surface-card';
+      const statusOpts = '<option value="">' + t('quotes.filterStatus') + '</option>' + Data.QUOTE_STATUSES.map((s) => '<option value="' + s.id + '"' + (filters.status === s.id ? ' selected' : '') + '>' + t('quoteStatus.' + s.nameKey) + '</option>').join('');
+
+      document.getElementById('page').innerHTML =
+        UI.pageHeader({ title: t('quotes.title'), subtitle: t('quotes.subtitle') }) +
+        UI.filterBar(['<select data-filter="status" class="' + sel + '">' + statusOpts + '</select>']) +
+        UI.dataTable({ id: 'quotes-table', columns: buildColumns(), rows: Query.filterQuotes(Print.get().quotes, filters), pageSize: 8, searchKeys: ['code'] });
+
+      UI.renderTable('quotes-table');
+    };
+
+    document.addEventListener('change', function (e) {
+      const f = e.target.closest('[data-filter]');
+      if (f) { filters[f.getAttribute('data-filter')] = f.value; refreshTable(); }
+    });
+
+    document.addEventListener('click', function (e) {
+      const conv = e.target.closest('[data-convert]');
+      if (conv) {
+        const order = Print.convertQuoteToOrder(Number(conv.getAttribute('data-convert')));
+        if (order) UI.notify(UI.t('quotes.converted', { code: order.code }), 'success');
+        refreshTable();
+        return;
+      }
+    });
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

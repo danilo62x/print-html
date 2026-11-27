@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Gráfica — Impressão &amp; Pedidos</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.49.1/dist/apexcharts.min.js"></script>
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/print.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app" data-guard="true">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    let charts = [];
+
+    window.renderPage = function () {
+      const t = UI.t, icon = UI.icon;
+      const st = Print.get();
+      const user = Auth.getUser();
+      const m = Query.computeMetrics(st.orders);
+      const recent = [...st.orders].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt)).slice(0, 5);
+      const inProd = st.orders.filter((o) => Data.ACTIVE_STAGES.includes(o.stage)).slice(0, 5);
+
+      const kpis =
+        UI.kpiCard({ title: t('dashboard.kpis.orders'), value: m.totalOrders, icon: 'package', accent: 'brand', trend: 'up', trendValue: '8%' }) +
+        UI.kpiCard({ title: t('dashboard.kpis.revenue'), value: UI.fmtCompact(m.revenue), icon: 'dollar', accent: 'success', trend: 'up', trendValue: '12%' }) +
+        UI.kpiCard({ title: t('dashboard.kpis.inProduction'), value: m.inProduction, icon: 'printer', accent: 'warning' }) +
+        UI.kpiCard({ title: t('dashboard.kpis.leadTime'), value: t('dashboard.leadDays', { count: m.avgLeadDays }), icon: 'clock', accent: 'info' });
+
+      const bestSellers = Data.BEST_SELLERS.map((b, i) => {
+        const p = Data.productById(b.productId);
+        return '<li class="flex items-center gap-3"><span class="text-sm font-bold text-muted">' + (i + 1) + '</span><div class="flex-1"><p class="text-sm font-medium text-heading">' + (p ? p.name : '—') + '</p><p class="text-xs text-muted">' + t('dashboard.soldCount', { count: b.sold }) + '</p></div><span class="text-sm font-semibold text-brand-600 dark:text-brand-400">' + UI.fmtCompact(b.revenue) + '</span></li>';
+      }).join('');
+
+      const orderRows = recent.map((o) =>
+        '<tr class="border-b border-themed last:border-0"><td class="py-3 pr-4 font-medium text-heading">' + o.code + '</td><td class="py-3 pr-4 text-muted">' + Data.clientName(o.clientId) + '</td><td class="py-3 pr-4">' + UI.statusPill(o.stage, 'sm') + '</td><td class="py-3 text-right font-semibold text-heading">' + UI.fmt(o.total) + '</td></tr>'
+      ).join('');
+
+      const inProdList = inProd.length
+        ? '<ul class="mt-4 divide-themed">' + inProd.map((o) =>
+            '<li class="flex items-center gap-3 py-3"><span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-500 dark:bg-brand-500/15">' + icon('printer', { size: 15 }) + '</span><div class="flex-1"><p class="text-sm font-medium text-heading">' + o.code + '</p><p class="text-xs text-muted">' + (o.items[0] ? o.items[0].name : '') + '</p></div>' + UI.statusPill(o.stage, 'sm') + '</li>'
+          ).join('') + '</ul>'
+        : '<p class="mt-6 text-center text-sm text-muted">' + t('dashboard.noInProduction') + '</p>';
+
+      document.getElementById('page').innerHTML =
+        UI.pageHeader({ title: t('dashboard.title'), subtitle: t('dashboard.welcome', { name: (user && user.name) || '' }) }) +
+        '<div class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">' + kpis + '</div>' +
+        '<div class="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-3">' +
+        '<div class="surface-card rounded-2xl border p-5 xl:col-span-2"><h3 class="text-base font-semibold text-heading">' + t('dashboard.ordersChartTitle') + '</h3><div class="mt-4" id="chart-orders"></div></div>' +
+        '<div class="surface-card rounded-2xl border p-5"><h3 class="text-base font-semibold text-heading">' + t('dashboard.categoryChartTitle') + '</h3><div class="mt-4" id="chart-category"></div></div>' +
+        '</div>' +
+        '<div class="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-3">' +
+        '<div class="surface-card rounded-2xl border p-5 xl:col-span-2"><div class="flex items-center justify-between"><h3 class="text-base font-semibold text-heading">' + t('dashboard.recentOrders') + '</h3><a href="app-pedidos.html" class="text-sm font-medium text-brand-600 hover:text-brand-700">' + t('common.viewAll') + '</a></div><div class="mt-4 overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="border-b border-themed text-muted"><th class="pb-2 pr-4 font-medium">' + t('orders.code') + '</th><th class="pb-2 pr-4 font-medium">' + t('orders.client') + '</th><th class="pb-2 pr-4 font-medium">' + t('orders.stage') + '</th><th class="pb-2 text-right font-medium">' + t('orders.total') + '</th></tr></thead><tbody>' + orderRows + '</tbody></table></div></div>' +
+        '<div class="surface-card rounded-2xl border p-5"><h3 class="text-base font-semibold text-heading">' + t('dashboard.bestSellersTitle') + '</h3><ul class="mt-4 space-y-4">' + bestSellers + '</ul></div>' +
+        '</div>' +
+        '<div class="mt-5 surface-card rounded-2xl border p-5"><div class="flex items-center justify-between"><h3 class="text-base font-semibold text-heading">' + t('dashboard.inProductionTitle') + '</h3><a href="app-producao.html" class="text-sm font-medium text-brand-600 hover:text-brand-700">' + t('dashboard.viewBoard') + '</a></div>' + inProdList + '</div>';
+
+      renderCharts();
+    };
+
+    function renderCharts() {
+      if (typeof ApexCharts === 'undefined') return;
+      charts.forEach((c) => c.destroy());
+      charts = [];
+      const t = UI.t;
+      const dark = UIState.get().darkMode;
+      const baseText = dark ? '#98a2b3' : '#667085';
+      const grid = dark ? '#1f2937' : '#e4e7ec';
+      const common = {
+        chart: { fontFamily: 'Outfit, sans-serif', toolbar: { show: false }, foreColor: baseText },
+        grid: { borderColor: grid, strokeDashArray: 3 },
+        dataLabels: { enabled: false },
+        tooltip: { theme: dark ? 'dark' : 'light' },
+      };
+      const S = Query.ordersSeries();
+
+      const ordersEl = document.getElementById('chart-orders');
+      if (ordersEl) {
+        const c = new ApexCharts(ordersEl, Object.assign({}, common, {
+          chart: Object.assign({}, common.chart, { type: 'area', height: 300 }),
+          series: [
+            { name: t('dashboard.ordersLegend'), data: S.orders },
+            { name: t('dashboard.revenueLegend'), data: S.revenue.map((v) => Math.round(v / 100)) },
+          ],
+          xaxis: { categories: S.categories },
+          yaxis: { labels: { formatter: (v) => UI.fmtCompact(v) } },
+          stroke: { curve: 'smooth', width: 2 },
+          fill: { type: 'gradient', gradient: { opacityFrom: 0.4, opacityTo: 0.05 } },
+          legend: { show: true, position: 'top' },
+          colors: ['#465fff', '#12b76a'],
+        }));
+        c.render();
+        charts.push(c);
+      }
+
+      const catEl = document.getElementById('chart-category');
+      if (catEl) {
+        const dist = Data.CATEGORY_DISTRIBUTION;
+        const c = new ApexCharts(catEl, Object.assign({}, common, {
+          chart: Object.assign({}, common.chart, { type: 'donut', height: 300 }),
+          series: dist.map((d) => d.value),
+          labels: dist.map((d) => t('categories.' + d.category)),
+          colors: dist.map((d) => Data.getCategory(d.category).color),
+          legend: { show: true, position: 'bottom' },
+          plotOptions: { pie: { donut: { size: '62%' } } },
+        }));
+        c.render();
+        charts.push(c);
+      }
+    }
+
+    window.onThemeChange = renderCharts;
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

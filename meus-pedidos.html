@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Gráfica — Impressão &amp; Pedidos</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/print.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="public">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    let clientId = Data.CLIENTS[0].id;
+
+    function renderOrders() {
+      const t = UI.t;
+      const orders = Query.ordersForClient(Print.get().orders, clientId);
+      const wrap = document.getElementById('orders-list');
+      if (!wrap) return;
+      wrap.innerHTML = orders.length
+        ? orders.map((o) => UI.orderRow(o)).join('')
+        : UI.emptyState({ icon: 'package', title: t('myOrders.empty'), description: t('myOrders.emptyDesc'), action: '<a href="produtos.html" class="inline-flex h-11 items-center rounded-lg bg-brand-500 px-5 text-sm font-medium text-white hover:bg-brand-600">' + t('nav.products') + '</a>' });
+    }
+
+    window.renderPage = function () {
+      const t = UI.t;
+      const sel = 'h-10 rounded-lg border border-themed bg-card-bg px-3 text-sm text-body focus-ring surface-card';
+      const clientOpts = Data.CLIENTS.map((c) => '<option value="' + c.id + '"' + (c.id === clientId ? ' selected' : '') + '>' + c.name + '</option>').join('');
+      const action = '<label class="flex items-center gap-2 text-sm text-muted">' + t('myOrders.selectClient') + ' <select data-client class="' + sel + '">' + clientOpts + '</select></label>';
+
+      document.getElementById('tx-main').innerHTML =
+        '<div class="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">' +
+        UI.pageHeader({ title: t('myOrders.title'), subtitle: t('myOrders.subtitle'), action: action }) +
+        '<div id="orders-list" class="space-y-5"></div></div>';
+      renderOrders();
+    };
+
+    document.addEventListener('change', function (e) {
+      const c = e.target.closest('[data-client]');
+      if (c) { clientId = Number(c.value); renderOrders(); }
+    });
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

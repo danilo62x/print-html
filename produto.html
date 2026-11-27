@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Gráfica — Impressão &amp; Pedidos</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/print.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="public">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    const slug = new URLSearchParams(window.location.search).get('slug') || '';
+    const product = Data.findProduct(slug);
+    let selected = product ? Query.defaultSelection(product) : {};
+    let art = null;
+    let activeImage = 0;
+
+    function updatePriceBox() {
+      const box = document.getElementById('price-box');
+      if (box && product) box.innerHTML = UI.priceCalculator(product, selected);
+    }
+    function updateArtZone() {
+      const wrap = document.getElementById('art-wrap');
+      if (wrap) wrap.innerHTML = UI.artUploadMock(art);
+    }
+    function updateGalleryMain() {
+      const main = document.getElementById('gallery-main');
+      if (main) main.src = Data.productImages(product.imageSeed)[activeImage];
+    }
+
+    window.renderPage = function () {
+      const t = UI.t, icon = UI.icon, main = document.getElementById('tx-main');
+      if (!product) {
+        main.innerHTML = '<div class="mx-auto max-w-3xl px-4 py-20">' + UI.emptyState({ icon: 'search', title: t('products.empty'), description: t('products.emptyDesc'), action: '<a href="produtos.html" class="inline-flex h-11 items-center rounded-lg bg-brand-500 px-5 text-sm font-medium text-white hover:bg-brand-600">' + t('product.breadcrumbProducts') + '</a>' }) + '</div>';
+        return;
+      }
+      const cat = Data.getCategory(product.category);
+      const images = Data.productImages(product.imageSeed);
+      const thumbs = images.map((src, i) =>
+        '<button type="button" data-thumb="' + i + '" class="overflow-hidden rounded-lg border-2 transition ' + (i === activeImage ? 'border-brand-500' : 'border-transparent hover:border-brand-300') + '"><img src="' + src + '" alt="" class="aspect-square w-full object-cover"/></button>'
+      ).join('');
+
+      const related = Data.PRODUCTS.filter((p) => p.category === product.category && p.id !== product.id).slice(0, 4);
+      const relatedHtml = related.length
+        ? '<section class="mt-14"><h2 class="text-xl font-bold text-heading">' + t('product.relatedTitle') + '</h2><div class="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">' + related.map((p) => UI.productCard(p)).join('') + '</div></section>'
+        : '';
+
+      main.innerHTML =
+        '<div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">' +
+        UI.breadcrumb([{ label: t('product.breadcrumbHome'), href: 'index.html' }, { label: t('product.breadcrumbProducts'), href: 'produtos.html' }, { label: product.name }]) +
+        '<div class="mt-6 grid gap-10 lg:grid-cols-2">' +
+        // gallery
+        '<div><div class="overflow-hidden rounded-2xl border border-themed bg-gray-100 dark:bg-gray-800"><img id="gallery-main" src="' + images[activeImage] + '" alt="' + product.name + '" class="aspect-[4/3] w-full object-cover"/></div>' +
+        '<div class="mt-3 grid grid-cols-4 gap-3">' + thumbs + '</div></div>' +
+        // info + config
+        '<div><span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium text-white" style="background-color:' + cat.color + '">' + icon(cat.icon, { size: 12, strokeWidth: 2.2 }) + t('categories.' + cat.nameKey) + '</span>' +
+        '<h1 class="mt-3 text-3xl font-bold text-heading">' + product.name + '</h1>' +
+        '<div class="mt-2 flex items-center gap-3 text-sm text-muted"><span class="inline-flex items-center gap-1">' + icon('star', { size: 15, className: 'text-warning-500' }) + t('product.ratingReviews', { rating: product.rating.toFixed(1), count: product.reviews }) + '</span></div>' +
+        '<p class="mt-4 text-sm text-muted">' + product.description + '</p>' +
+        '<div class="mt-6"><h2 class="text-sm font-semibold uppercase tracking-wide text-muted">' + t('product.configure') + '</h2><div class="mt-4" id="option-picker">' + UI.optionPicker(product, selected) + '</div></div>' +
+        '<div class="mt-6"><h2 class="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">' + t('product.uploadArt') + '</h2><div id="art-wrap">' + UI.artUploadMock(art) + '</div><p class="mt-2 text-xs text-muted">' + t('product.uploadArtHint') + '</p></div>' +
+        '<div class="mt-6" id="price-box">' + UI.priceCalculator(product, selected) + '</div>' +
+        '<div class="mt-5 flex flex-col gap-3 sm:flex-row"><button type="button" data-add class="flex h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-brand-500 px-6 text-sm font-semibold text-white shadow-theme-md transition hover:bg-brand-600">' + icon('file-text', { size: 18 }) + t('product.addToOrder') + '</button>' +
+        '<a href="orcamento.html" class="flex h-12 items-center justify-center rounded-lg border border-themed px-6 text-sm font-semibold text-body transition hover:bg-gray-50 dark:hover:bg-gray-800">' + t('product.buyNow') + '</a></div>' +
+        '</div></div>' + relatedHtml + '</div>';
+    };
+
+    document.addEventListener('click', function (e) {
+      const opt = e.target.closest('[data-option]');
+      if (opt) {
+        selected[opt.getAttribute('data-option')] = opt.getAttribute('data-value');
+        const picker = document.getElementById('option-picker');
+        if (picker) picker.innerHTML = UI.optionPicker(product, selected);
+        updatePriceBox();
+        return;
+      }
+      const thumb = e.target.closest('[data-thumb]');
+      if (thumb) {
+        activeImage = Number(thumb.getAttribute('data-thumb'));
+        updateGalleryMain();
+        document.querySelectorAll('[data-thumb]').forEach((b, i) => {
+          b.classList.toggle('border-brand-500', i === activeImage);
+          b.classList.toggle('border-transparent', i !== activeImage);
+        });
+        return;
+      }
+      if (e.target.closest('[data-art-remove]')) { art = null; updateArtZone(); return; }
+      if (e.target.closest('[data-add]')) {
+        const total = Query.computePrice(product, selected);
+        const qty = Query.selectedQty(product, selected);
+        Cart.add({
+          productId: product.id, slug: product.slug, name: product.name, category: product.category,
+          image: Data.productImages(product.imageSeed, 1)[0], specs: { ...selected }, qty, price: total,
+        });
+        UI.notify(UI.t('product.added'), 'success');
+        return;
+      }
+    });
+
+    document.addEventListener('change', function (e) {
+      const input = e.target.closest('[data-art-input]');
+      if (!input || !input.files || !input.files[0]) return;
+      const file = input.files[0];
+      const kind = file.type.includes('pdf') || file.name.toLowerCase().endsWith('.pdf') ? 'pdf' : 'image';
+      art = { name: file.name, sizeKb: Math.max(1, Math.round(file.size / 1024)), kind };
+      updateArtZone();
+    });
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

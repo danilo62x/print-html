@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Gráfica — Impressão &amp; Pedidos</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/print.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app" data-guard="true">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    const field = 'h-11 w-full rounded-lg border border-themed bg-transparent px-3 text-sm text-body outline-none focus:border-brand-300 focus-ring';
+    let editingId = null;
+
+    function buildColumns() {
+      const t = UI.t, icon = UI.icon;
+      return [
+        { key: 'name', header: t('productsAdmin.name'), render: (p) => '<div class="flex items-center gap-3"><img src="' + Data.productImages(p.imageSeed, 1)[0] + '" alt="" class="h-9 w-9 rounded-lg object-cover"/><span class="font-medium text-heading">' + p.name + '</span></div>' },
+        { key: 'category', header: t('productsAdmin.category'), render: (p) => UI.badge(t('categories.' + p.category), 'brand') },
+        { key: 'basePrice', header: t('productsAdmin.basePrice'), render: (p) => '<span class="font-semibold text-heading">' + UI.fmt(p.basePrice) + '</span>' },
+        { key: 'leadDays', header: t('productsAdmin.leadDays'), render: (p) => UI.fmtNum(p.leadDays) },
+        { key: 'options', header: t('productsAdmin.options'), sortable: false, render: (p) => '<span class="text-muted">' + p.optionGroups.length + ' ' + t('productsAdmin.optionGroups').toLowerCase() + '</span>' },
+        { key: 'actions', header: '', sortable: false, render: (p) => '<div class="flex justify-end gap-1"><button type="button" data-edit="' + p.id + '" class="rounded-md p-1.5 text-muted hover:bg-gray-100 hover:text-brand-600 dark:hover:bg-gray-800" aria-label="' + t('common.edit') + '">' + icon('edit', { size: 16 }) + '</button><button type="button" data-remove="' + p.id + '" class="rounded-md p-1.5 text-muted hover:bg-error-50 hover:text-error-600 dark:hover:bg-error-500/10" aria-label="' + t('common.delete') + '">' + icon('trash', { size: 16 }) + '</button></div>' },
+      ];
+    }
+
+    function refreshTable() {
+      UI.dataTable({ id: 'products-table', columns: buildColumns(), rows: [...Print.get().products], pageSize: 8, searchKeys: ['name'] });
+      UI.renderTable('products-table');
+    }
+
+    function modalBody() {
+      const t = UI.t;
+      const p = editingId != null ? Print.get().products.find((x) => x.id === editingId) : null;
+      const lbl = (txt) => '<label class="mb-1.5 block text-sm font-medium text-heading">' + txt + '</label>';
+      const v = (x) => (p && p[x] != null ? String(p[x]) : '');
+      const catOpts = Data.CATEGORIES.map((c) => '<option value="' + c.id + '"' + (p && p.category === c.id ? ' selected' : '') + '>' + t('categories.' + c.nameKey) + '</option>').join('');
+      return (
+        '<form data-product-form class="space-y-4">' +
+        '<div>' + lbl(t('productsAdmin.name')) + '<input name="name" value="' + v('name') + '" class="' + field + '" placeholder="Cartão de visita"/><p data-err="name" class="mt-1 hidden text-xs text-error-600"></p></div>' +
+        '<div>' + lbl(t('productsAdmin.category')) + '<select name="category" class="' + field + '">' + catOpts + '</select></div>' +
+        '<div class="grid gap-4 sm:grid-cols-2"><div>' + lbl(t('productsAdmin.basePrice')) + '<input name="basePrice" type="number" step="0.01" value="' + v('basePrice') + '" class="' + field + '" placeholder="39.90"/><p data-err="basePrice" class="mt-1 hidden text-xs text-error-600"></p></div>' +
+        '<div>' + lbl(t('productsAdmin.leadDays')) + '<input name="leadDays" type="number" value="' + (p ? p.leadDays : 3) + '" class="' + field + '"/></div></div>' +
+        '<div class="flex justify-end gap-2 pt-2"><button type="button" data-modal-close class="rounded-lg border border-themed px-4 py-2 text-sm font-medium text-body hover:bg-gray-50 dark:hover:bg-gray-800">' + t('common.cancel') + '</button><button type="submit" class="rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600">' + t('common.save') + '</button></div>' +
+        '</form>'
+      );
+    }
+
+    function mountModal() {
+      const t = UI.t, modal = document.getElementById('product-modal');
+      modal.querySelector('h2').textContent = editingId != null ? t('productsAdmin.editModalTitle') : t('productsAdmin.newModalTitle');
+      modal.querySelector('[data-modal-body]').innerHTML = modalBody();
+      const form = modal.querySelector('[data-product-form]');
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        const errs = {};
+        if (!form.name.value.trim()) errs.name = t('productsAdmin.errors.name');
+        const price = parseFloat(form.basePrice.value);
+        if (isNaN(price) || price <= 0) errs.basePrice = t('productsAdmin.errors.price');
+        ['name', 'basePrice'].forEach((k) => {
+          const el = form.querySelector('[data-err="' + k + '"]');
+          if (errs[k]) { el.textContent = errs[k]; el.classList.remove('hidden'); } else el.classList.add('hidden');
+        });
+        if (Object.keys(errs).length) return;
+        const cat = form.category.value;
+        const slug = form.name.value.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        const payload = {
+          name: form.name.value.trim(), category: cat, basePrice: price, leadDays: Number(form.leadDays.value) || 3,
+        };
+        if (editingId != null) { Print.updateProduct(editingId, payload); UI.notify(t('productsAdmin.updated'), 'success'); }
+        else {
+          Print.addProduct({ ...payload, slug, description: '', imageSeed: 'new-' + cat, rating: 5, reviews: 0, popular: false, optionGroups: Data.PRODUCTS[0].optionGroups });
+          UI.notify(t('productsAdmin.created'), 'success');
+        }
+        UI.closeModal('product-modal');
+        refreshTable();
+      });
+    }
+
+    window.renderPage = function () {
+      const t = UI.t, icon = UI.icon;
+      const action = '<button type="button" data-action="new-product" class="flex h-10 items-center gap-2 rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600">' + icon('plus', { size: 16 }) + ' ' + t('productsAdmin.new') + '</button>';
+      document.getElementById('page').innerHTML =
+        UI.pageHeader({ title: t('productsAdmin.title'), subtitle: t('productsAdmin.subtitle'), action: action }) +
+        UI.dataTable({ id: 'products-table', columns: buildColumns(), rows: [...Print.get().products], pageSize: 8, searchKeys: ['name'] }) +
+        UI.modal('product-modal', { title: t('productsAdmin.newModalTitle'), body: '', size: 'md' });
+      UI.renderTable('products-table');
+      mountModal();
+    };
+
+    document.addEventListener('click', function (e) {
+      const t = UI.t;
+      if (e.target.closest('[data-action="new-product"]')) { editingId = null; mountModal(); UI.openModal('product-modal'); return; }
+      const ed = e.target.closest('[data-edit]');
+      if (ed) { editingId = Number(ed.getAttribute('data-edit')); mountModal(); UI.openModal('product-modal'); return; }
+      const rm = e.target.closest('[data-remove]');
+      if (rm) { Print.removeProduct(Number(rm.getAttribute('data-remove'))); UI.notify(t('productsAdmin.deleted'), 'success'); refreshTable(); return; }
+    });
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

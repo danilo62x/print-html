@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Gráfica — Impressão &amp; Pedidos</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/print.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app" data-guard="true">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    let activeTab = 0;
+    const field = 'h-11 w-full rounded-lg border border-themed bg-transparent px-3 text-sm text-body outline-none focus:border-brand-300 focus-ring';
+
+    function lbl(txt) { return '<label class="mb-1.5 block text-sm font-medium text-heading">' + txt + '</label>'; }
+    function saveBtn() { return '<div class="pt-2"><button type="submit" class="rounded-lg bg-brand-500 px-5 py-2.5 text-sm font-medium text-white hover:bg-brand-600">' + UI.t('common.save') + '</button></div>'; }
+
+    function profileTab() {
+      const t = UI.t, u = Auth.getUser() || {};
+      return '<form data-settings-form class="max-w-lg space-y-4">' +
+        '<div>' + lbl(t('settings.profileName')) + '<input name="name" value="' + (u.name || '') + '" class="' + field + '"/></div>' +
+        '<div>' + lbl(t('settings.profileEmail')) + '<input name="email" type="email" value="' + (u.email || '') + '" class="' + field + '"/></div>' +
+        '<div>' + lbl(t('settings.profileRole')) + '<input name="role" value="' + (u.role || '') + '" class="' + field + '"/></div>' + saveBtn() + '</form>';
+    }
+    function shopTab() {
+      const t = UI.t;
+      return '<form data-settings-form class="max-w-lg space-y-4">' +
+        '<div>' + lbl(t('settings.shopName')) + '<input name="shopName" value="Gráfica Express" class="' + field + '"/></div>' +
+        '<div>' + lbl(t('settings.shopPhone')) + '<input name="shopPhone" value="(11) 4000-1000" class="' + field + '"/></div>' +
+        '<div>' + lbl(t('settings.shopAddress')) + '<input name="shopAddress" value="' + t('contact.address') + '" class="' + field + '"/></div>' + saveBtn() + '</form>';
+    }
+    function pricingTab() {
+      const t = UI.t;
+      return '<form data-settings-form class="max-w-lg space-y-4"><p class="text-sm text-muted">' + t('settings.pricingIntro') + '</p>' +
+        '<div>' + lbl(t('settings.pricingMargin')) + '<input name="margin" type="number" value="35" class="' + field + '"/></div>' +
+        '<div>' + lbl(t('settings.pricingUrgent')) + '<input name="urgent" type="number" value="20" class="' + field + '"/></div>' +
+        '<div>' + lbl(t('settings.pricingMinOrder')) + '<input name="minOrder" type="number" value="30" class="' + field + '"/></div>' + saveBtn() + '</form>';
+    }
+    function notifTab() {
+      const t = UI.t;
+      const rows = [['notifNewOrder', true], ['notifNewQuote', true], ['notifStageChange', false], ['notifMarketing', false]];
+      const items = rows.map((r, i) =>
+        '<div class="flex items-center justify-between border-b border-themed py-4 last:border-0"><span class="text-sm font-medium text-heading">' + t('settings.' + r[0]) + '</span>' + UI.switchToggle(r[1], 'data-toggle="' + i + '"') + '</div>'
+      ).join('');
+      return '<form data-settings-form class="max-w-lg"><div class="rounded-xl border border-themed surface-card px-5">' + items + '</div>' + saveBtn() + '</form>';
+    }
+
+    function tabItems() {
+      const t = UI.t;
+      return [
+        { label: t('settings.tabProfile'), icon: 'user', content: profileTab() },
+        { label: t('settings.tabShop'), icon: 'printer', content: shopTab() },
+        { label: t('settings.tabPricing'), icon: 'dollar', content: pricingTab() },
+        { label: t('settings.tabNotifications'), icon: 'bell', content: notifTab() },
+      ];
+    }
+
+    function bindForm() {
+      const form = document.querySelector('[data-settings-form]');
+      if (!form) return;
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (activeTab === 0) {
+          Auth.updateProfile({ name: form.name.value, email: form.email.value, role: form.role.value });
+          Layout.updateTopbar();
+        }
+        UI.notify(UI.t('settings.saved'), 'success');
+      });
+    }
+
+    window.onTabChange = function (i, wrap) {
+      activeTab = i;
+      const items = tabItems();
+      wrap.querySelectorAll('[data-tab]').forEach((b, idx) => {
+        const on = idx === i;
+        b.className = '-mb-px inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition ' + (on ? 'border-brand-500 text-brand-600 dark:text-brand-400' : 'border-transparent text-muted hover:border-gray-300 hover:text-body dark:hover:border-gray-700');
+      });
+      wrap.querySelector('[data-tab-panel]').innerHTML = items[i].content;
+      bindForm();
+    };
+
+    window.renderPage = function () {
+      const t = UI.t;
+      document.getElementById('page').innerHTML =
+        UI.pageHeader({ title: t('settings.title'), subtitle: t('settings.subtitle') }) +
+        '<div class="surface-card rounded-2xl border p-6">' + UI.tabs(tabItems(), activeTab) + '</div>';
+      bindForm();
+    };
+
+    document.addEventListener('click', function (e) {
+      const tg = e.target.closest('[data-toggle]');
+      if (tg) {
+        const checked = tg.getAttribute('aria-checked') === 'true';
+        tg.setAttribute('aria-checked', String(!checked));
+        tg.className = 'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition ' + (!checked ? 'bg-brand-500' : 'bg-gray-300 dark:bg-gray-700');
+        tg.querySelector('span').className = 'inline-block h-4 w-4 transform rounded-full bg-white shadow-theme-xs transition ' + (!checked ? 'translate-x-6' : 'translate-x-1');
+      }
+    });
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

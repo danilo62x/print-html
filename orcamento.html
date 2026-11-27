@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Gráfica — Impressão &amp; Pedidos</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/print.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="public">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    const field = 'h-11 w-full rounded-lg border border-themed bg-card-bg px-3 text-sm text-body outline-none focus:border-brand-300 focus-ring surface-card';
+    // Build-a-quote form local state
+    let formProduct = Data.PRODUCTS[0];
+    let formSelected = Query.defaultSelection(formProduct);
+
+    function specLine(specs) {
+      return Object.keys(specs).map((k) => UI.t('optionTypes.' + k) + ': ' + specs[k]).join(' · ');
+    }
+
+    function renderCartList() {
+      const t = UI.t, items = Cart.get();
+      const wrap = document.getElementById('cart-list');
+      if (!wrap) return;
+      if (!items.length) {
+        wrap.innerHTML = UI.emptyState({ icon: 'file-text', title: t('quote.cartEmpty'), description: t('quote.cartEmptyDesc'), action: '<a href="produtos.html" class="inline-flex h-11 items-center rounded-lg bg-brand-500 px-5 text-sm font-medium text-white hover:bg-brand-600">' + t('quote.browseProducts') + '</a>' });
+      } else {
+        wrap.innerHTML = items.map((it) =>
+          '<div class="flex gap-4 rounded-2xl border border-themed surface-card p-4"><img src="' + it.image + '" alt="' + it.name + '" class="h-20 w-20 shrink-0 rounded-lg object-cover"/>' +
+          '<div class="min-w-0 flex-1"><div class="flex items-start justify-between gap-2"><div><p class="text-sm font-semibold text-heading">' + it.name + '</p><p class="mt-0.5 text-xs text-muted">' + specLine(it.specs) + '</p></div>' +
+          '<button type="button" data-remove="' + it.id + '" class="text-gray-400 hover:text-error-500" aria-label="' + t('quote.removeItem') + '">' + UI.icon('trash', { size: 16 }) + '</button></div>' +
+          '<p class="mt-3 text-base font-bold text-brand-600 dark:text-brand-400">' + UI.fmt(it.price) + '</p></div></div>'
+        ).join('');
+      }
+      const total = document.getElementById('items-total');
+      if (total) total.textContent = UI.fmt(Cart.total());
+    }
+
+    function renderEstimateBox() {
+      const box = document.getElementById('estimate-box');
+      if (box) box.innerHTML = UI.priceCalculator(formProduct, formSelected);
+      const picker = document.getElementById('form-picker');
+      if (picker) picker.innerHTML = UI.optionPicker(formProduct, formSelected);
+    }
+
+    window.renderPage = function () {
+      const t = UI.t, icon = UI.icon;
+      const productOpts = Data.PRODUCTS.map((p) => '<option value="' + p.id + '"' + (p.id === formProduct.id ? ' selected' : '') + '>' + p.name + '</option>').join('');
+
+      document.getElementById('tx-main').innerHTML =
+        '<div class="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">' +
+        UI.pageHeader({ title: t('quote.title'), subtitle: t('quote.subtitle') }) +
+        '<div class="grid gap-8 lg:grid-cols-3">' +
+        // Left: build-a-quote + cart
+        '<div class="lg:col-span-2 space-y-8">' +
+        '<div class="surface-card rounded-2xl border p-6"><h2 class="text-lg font-semibold text-heading">' + t('quote.addEstimate') + '</h2>' +
+        '<div class="mt-4"><label class="mb-1.5 block text-sm font-medium text-heading">' + t('quote.product') + '</label><select data-form-product class="' + field + '">' + productOpts + '</select></div>' +
+        '<div class="mt-5" id="form-picker">' + UI.optionPicker(formProduct, formSelected) + '</div>' +
+        '<div class="mt-5" id="estimate-box">' + UI.priceCalculator(formProduct, formSelected) + '</div>' +
+        '<button type="button" data-add-estimate class="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-brand-500 text-sm font-semibold text-white hover:bg-brand-600">' + icon('plus', { size: 16 }) + t('quote.addEstimate') + '</button></div>' +
+        '<div><h2 class="mb-4 text-lg font-semibold text-heading">' + t('quote.cartTitle') + '</h2><div id="cart-list" class="space-y-4"></div></div>' +
+        '</div>' +
+        // Right: summary + contact
+        '<div class="space-y-6"><div class="surface-card rounded-2xl border p-6"><h2 class="text-lg font-semibold text-heading">' + t('quote.summary') + '</h2>' +
+        '<div class="mt-4 flex items-center justify-between border-t border-themed pt-4"><span class="text-sm text-muted">' + t('quote.itemsTotal') + '</span><span id="items-total" class="text-xl font-bold text-heading">' + UI.fmt(Cart.total()) + '</span></div></div>' +
+        '<div class="surface-card rounded-2xl border p-6"><h2 class="text-lg font-semibold text-heading">' + t('quote.contactData') + '</h2>' +
+        '<form data-quote-form class="mt-4 space-y-4">' +
+        '<div><label class="mb-1.5 block text-sm font-medium text-heading">' + t('quote.name') + '</label><input name="name" class="' + field + '" placeholder="Maria Silva"/><p data-err="name" class="mt-1 hidden text-xs text-error-600"></p></div>' +
+        '<div><label class="mb-1.5 block text-sm font-medium text-heading">' + t('quote.email') + '</label><input name="email" type="email" class="' + field + '" placeholder="maria@email.com"/><p data-err="email" class="mt-1 hidden text-xs text-error-600"></p></div>' +
+        '<div><label class="mb-1.5 block text-sm font-medium text-heading">' + t('quote.phone') + '</label><input name="phone" class="' + field + '" placeholder="(11) 90000-0000"/></div>' +
+        '<div><label class="mb-1.5 block text-sm font-medium text-heading">' + t('quote.message') + '</label><textarea name="message" rows="3" class="' + field.replace('h-11', 'min-h-[88px] py-2') + '" placeholder="' + t('quote.messagePlaceholder') + '"></textarea></div>' +
+        '<button type="submit" class="flex h-11 w-full items-center justify-center rounded-lg bg-brand-500 text-sm font-semibold text-white hover:bg-brand-600">' + t('quote.submit') + '</button>' +
+        '</form></div></div>' +
+        '</div></div>';
+
+      renderCartList();
+
+      const qf = document.querySelector('[data-quote-form]');
+      qf.addEventListener('submit', function (e) {
+        e.preventDefault();
+        const errs = {};
+        if (!qf.name.value.trim()) errs.name = t('quote.errors.name');
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(qf.email.value)) errs.email = t('quote.errors.email');
+        ['name', 'email'].forEach((k) => {
+          const el = qf.querySelector('[data-err="' + k + '"]');
+          if (errs[k]) { el.textContent = errs[k]; el.classList.remove('hidden'); } else el.classList.add('hidden');
+        });
+        if (Object.keys(errs).length) return;
+        UI.notify(t('quote.submitted'), 'success');
+        qf.reset();
+      });
+    };
+
+    document.addEventListener('change', function (e) {
+      const sel = e.target.closest('[data-form-product]');
+      if (sel) {
+        formProduct = Data.productById(Number(sel.value)) || Data.PRODUCTS[0];
+        formSelected = Query.defaultSelection(formProduct);
+        renderEstimateBox();
+      }
+    });
+
+    document.addEventListener('click', function (e) {
+      const opt = e.target.closest('#form-picker [data-option]');
+      if (opt) {
+        formSelected[opt.getAttribute('data-option')] = opt.getAttribute('data-value');
+        renderEstimateBox();
+        return;
+      }
+      if (e.target.closest('[data-add-estimate]')) {
+        const total = Query.computePrice(formProduct, formSelected);
+        const qty = Query.selectedQty(formProduct, formSelected);
+        Cart.add({
+          productId: formProduct.id, slug: formProduct.slug, name: formProduct.name, category: formProduct.category,
+          image: Data.productImages(formProduct.imageSeed, 1)[0], specs: { ...formSelected }, qty, price: total,
+        });
+        UI.notify(UI.t('quote.estimateAdded'), 'success');
+        renderCartList();
+        return;
+      }
+      const rm = e.target.closest('[data-remove]');
+      if (rm) { Cart.remove(rm.getAttribute('data-remove')); renderCartList(); return; }
+    });
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

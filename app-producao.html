@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Gráfica — Impressão &amp; Pedidos</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/print.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app" data-guard="true">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    function renderBoard() {
+      const t = UI.t;
+      const grouped = Query.ordersByStage(Print.get().orders);
+      const cols = Data.PRODUCTION_STAGES.map((stage) => {
+        const list = grouped[stage.id] || [];
+        const cards = list.length
+          ? list.map((o) => UI.productionCard(o)).join('')
+          : '<div class="flex flex-1 items-center justify-center rounded-xl border border-dashed border-themed py-6 text-center text-xs text-muted">' + t('production.emptyColumn') + '</div>';
+        return (
+          '<div class="flex w-72 shrink-0 flex-col rounded-2xl border border-themed surface-card p-3">' +
+          '<div class="mb-3 flex items-center justify-between"><div class="flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-full" style="background-color:' + stage.color + '"></span><span class="text-sm font-semibold text-heading">' + t('stages.' + stage.nameKey) + '</span></div>' +
+          '<span class="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-muted dark:bg-gray-800">' + list.length + '</span></div>' +
+          '<p class="mb-3 text-xs font-medium text-muted">' + t('production.totalInStage', { count: list.length }) + '</p>' +
+          '<div class="flex flex-1 flex-col gap-2.5 overflow-y-auto no-scrollbar" style="min-height:80px">' + cards + '</div></div>'
+        );
+      }).join('');
+      const board = document.getElementById('board');
+      if (board) board.innerHTML = cols;
+    }
+
+    function drawerBody(order) {
+      const t = UI.t, icon = UI.icon;
+      const item = order.items[0];
+      const next = Data.nextStage(order.stage);
+      const artBlock = order.art
+        ? '<div class="flex items-center gap-3 rounded-xl border border-themed surface-card p-3"><span class="flex h-10 w-10 items-center justify-center rounded-lg bg-success-50 text-success-600 dark:bg-success-500/15">' + icon(order.art.kind === 'pdf' ? 'file-text' : 'file-image', { size: 18 }) + '</span><div class="min-w-0 flex-1"><p class="truncate text-sm font-medium text-heading">' + order.art.name + '</p><p class="text-xs text-muted">' + UI.fmtNum(order.art.sizeKb) + ' KB</p></div></div>'
+        : '<p class="rounded-xl border border-dashed border-themed p-4 text-center text-sm text-muted">' + t('art.dropHint') + '</p>';
+      return (
+        '<div class="space-y-6"><div class="flex items-center gap-2">' + UI.statusPill(order.stage) + '</div>' +
+        '<p class="text-sm text-muted">' + Data.clientName(order.clientId) + ' · ' + (item ? item.name : '') + '</p>' +
+        '<div class="flex justify-between border-y border-themed py-3 text-sm font-semibold"><span class="text-heading">' + t('orders.total') + '</span><span class="text-brand-600 dark:text-brand-400">' + UI.fmt(order.total) + '</span></div>' +
+        '<div><h3 class="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">' + t('orders.art') + '</h3>' + artBlock + '</div>' +
+        '<div><h3 class="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">' + t('orders.progress') + '</h3>' + UI.productionTimeline(order.stage, 'vertical') + '</div>' +
+        (next ? '<button type="button" data-advance="' + order.id + '" class="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-brand-500 text-sm font-semibold text-white hover:bg-brand-600">' + t('production.advanceTo', { stage: t('stages.' + next) }) + icon('arrow-right', { size: 16 }) + '</button>' : '') +
+        '</div>'
+      );
+    }
+
+    function openOrder(id) {
+      const order = Print.get().orders.find((o) => o.id === id);
+      if (!order) return;
+      const dr = document.getElementById('prod-drawer');
+      dr.querySelector('[data-drawer-title]').textContent = order.code;
+      dr.querySelector('[data-drawer-body]').innerHTML = drawerBody(order);
+      UI.openDrawer('prod-drawer');
+    }
+
+    window.renderPage = function () {
+      const t = UI.t;
+      document.getElementById('page').innerHTML =
+        UI.pageHeader({ title: t('production.title'), subtitle: t('production.subtitle') }) +
+        '<div id="board" class="flex gap-4 overflow-x-auto pb-4"></div>' +
+        UI.drawer('prod-drawer', { title: '' });
+      renderBoard();
+    };
+
+    document.addEventListener('click', function (e) {
+      const open = e.target.closest('[data-open-order]');
+      if (open) { openOrder(Number(open.getAttribute('data-open-order'))); return; }
+      const adv = e.target.closest('[data-advance]');
+      if (adv) {
+        const id = Number(adv.getAttribute('data-advance'));
+        Print.advanceProductionStatus(id);
+        const order = Print.get().orders.find((o) => o.id === id);
+        UI.notify(UI.t('production.advancedTo', { stage: UI.t('stages.' + order.stage) }), 'success');
+        renderBoard();
+        if (!document.getElementById('prod-drawer').classList.contains('hidden')) openOrder(id);
+        return;
+      }
+    });
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

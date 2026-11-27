@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Gráfica — Impressão &amp; Pedidos</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/print.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app" data-guard="true">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    let filters = { stage: '', category: '', days: null };
+    let openOrderId = null;
+
+    function buildColumns() {
+      const t = UI.t, icon = UI.icon;
+      return [
+        { key: 'code', header: t('orders.code'), render: (o) => '<button type="button" data-view="' + o.id + '" class="font-medium text-heading hover:text-brand-600">' + o.code + '</button>' },
+        { key: 'clientId', header: t('orders.client'), sortable: false, render: (o) => Data.clientName(o.clientId) },
+        { key: 'product', header: t('orders.product'), sortable: false, render: (o) => '<span class="text-muted">' + (o.items[0] ? o.items[0].name : '—') + '</span>' },
+        { key: 'stage', header: t('orders.stage'), render: (o) => UI.statusPill(o.stage, 'sm') },
+        { key: 'total', header: t('orders.total'), render: (o) => '<span class="font-semibold text-heading">' + UI.fmt(o.total) + '</span>' },
+        { key: 'deadline', header: t('orders.deadline'), render: (o) => Query.isOverdue(o) ? '<span class="text-error-500">' + UI.fmtDate(o.deadline) + '</span>' : UI.fmtDate(o.deadline) },
+        { key: 'actions', header: '', sortable: false, render: (o) => '<div class="flex justify-end"><button type="button" data-view="' + o.id + '" class="rounded-md p-1.5 text-muted hover:bg-gray-100 hover:text-brand-600 dark:hover:bg-gray-800" aria-label="' + t('orders.view') + '">' + icon('eye', { size: 16 }) + '</button></div>' },
+      ];
+    }
+
+    function refreshTable() {
+      const rows = Query.filterOrders(Print.get().orders, filters);
+      UI.dataTable({ id: 'orders-table', columns: buildColumns(), rows: rows, pageSize: 8, searchKeys: ['code'] });
+      UI.renderTable('orders-table');
+    }
+
+    function drawerBody(order) {
+      const t = UI.t, icon = UI.icon;
+      const item = order.items[0];
+      const specs = item ? Object.keys(item.specs).map((k) => '<div class="flex justify-between py-1.5 text-sm"><span class="text-muted">' + t('optionTypes.' + k) + '</span><span class="text-body">' + item.specs[k] + '</span></div>').join('') : '';
+      const next = Data.nextStage(order.stage);
+      const artBlock = order.art
+        ? '<div class="flex items-center gap-3 rounded-xl border border-themed surface-card p-3"><span class="flex h-10 w-10 items-center justify-center rounded-lg bg-success-50 text-success-600 dark:bg-success-500/15">' + icon(order.art.kind === 'pdf' ? 'file-text' : 'file-image', { size: 18 }) + '</span><div class="min-w-0 flex-1"><p class="truncate text-sm font-medium text-heading">' + order.art.name + '</p><p class="text-xs text-muted">' + UI.fmtNum(order.art.sizeKb) + ' KB</p></div></div>'
+        : '<p class="rounded-xl border border-dashed border-themed p-4 text-center text-sm text-muted">' + t('art.dropHint') + '</p>';
+      return (
+        '<div class="space-y-6">' +
+        '<div><div class="flex items-center gap-2">' + UI.statusPill(order.stage) + (Query.isOverdue(order) ? UI.badge(t('orders.overdue'), 'error') : '') + '</div>' +
+        '<p class="mt-3 text-sm text-muted">' + t('orders.placedOn', { date: UI.fmtDate(order.createdAt) }) + '</p>' +
+        '<p class="text-sm text-muted">' + Data.clientName(order.clientId) + '</p></div>' +
+        '<div><h3 class="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">' + t('orders.items') + '</h3>' +
+        '<div class="rounded-xl border border-themed surface-card p-4"><p class="text-sm font-semibold text-heading">' + (item ? item.name : '') + '</p>' +
+        '<p class="mt-0.5 text-xs text-muted">' + t('orders.qty') + ': ' + UI.fmtNum(item ? item.qty : 0) + '</p>' +
+        '<div class="mt-3 border-t border-themed pt-3">' + specs + '</div>' +
+        '<div class="mt-3 flex justify-between border-t border-themed pt-3 text-sm font-semibold"><span class="text-heading">' + t('orders.total') + '</span><span class="text-brand-600 dark:text-brand-400">' + UI.fmt(order.total) + '</span></div></div></div>' +
+        '<div><h3 class="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">' + t('orders.art') + '</h3>' + artBlock + '</div>' +
+        (order.notes ? '<div><h3 class="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">' + t('orders.notes') + '</h3><p class="text-sm text-body">' + order.notes + '</p></div>' : '') +
+        '<div><h3 class="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">' + t('orders.progress') + '</h3>' + UI.productionTimeline(order.stage, 'vertical') + '</div>' +
+        (next ? '<button type="button" data-advance="' + order.id + '" class="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-brand-500 text-sm font-semibold text-white hover:bg-brand-600">' + t('production.advanceTo', { stage: t('stages.' + next) }) + icon('arrow-right', { size: 16 }) + '</button>' : '') +
+        '</div>'
+      );
+    }
+
+    function openOrder(id) {
+      openOrderId = id;
+      const order = Print.get().orders.find((o) => o.id === id);
+      if (!order) return;
+      const dr = document.getElementById('order-drawer');
+      dr.querySelector('[data-drawer-title]').textContent = order.code;
+      dr.querySelector('[data-drawer-body]').innerHTML = drawerBody(order);
+      UI.openDrawer('order-drawer');
+    }
+
+    window.renderPage = function () {
+      const t = UI.t;
+      const sel = 'h-10 rounded-lg border border-themed bg-card-bg px-3 text-sm text-body focus-ring surface-card';
+      const stageOpts = '<option value="">' + t('orders.filterStage') + '</option>' + Data.PRODUCTION_STAGES.map((s) => '<option value="' + s.id + '"' + (filters.stage === s.id ? ' selected' : '') + '>' + t('stages.' + s.nameKey) + '</option>').join('');
+      const catOpts = '<option value="">' + t('orders.filterCategory') + '</option>' + Data.CATEGORIES.map((c) => '<option value="' + c.id + '"' + (filters.category === c.id ? ' selected' : '') + '>' + t('categories.' + c.nameKey) + '</option>').join('');
+      const periodOpts = [['', 'periodAll'], ['30', 'period30'], ['90', 'period90']].map((o) => '<option value="' + o[0] + '"' + ((filters.days == null ? '' : String(filters.days)) === o[0] ? ' selected' : '') + '>' + t('orders.' + o[1]) + '</option>').join('');
+
+      document.getElementById('page').innerHTML =
+        UI.pageHeader({ title: t('orders.title'), subtitle: t('orders.subtitle') }) +
+        UI.filterBar([
+          '<select data-filter="stage" class="' + sel + '">' + stageOpts + '</select>',
+          '<select data-filter="category" class="' + sel + '">' + catOpts + '</select>',
+          '<select data-filter="days" class="' + sel + '">' + periodOpts + '</select>',
+        ]) +
+        UI.dataTable({ id: 'orders-table', columns: buildColumns(), rows: Query.filterOrders(Print.get().orders, filters), pageSize: 8, searchKeys: ['code'] }) +
+        UI.drawer('order-drawer', { title: '' });
+
+      UI.renderTable('orders-table');
+    };
+
+    document.addEventListener('change', function (e) {
+      const f = e.target.closest('[data-filter]');
+      if (!f) return;
+      const key = f.getAttribute('data-filter');
+      if (key === 'days') filters.days = f.value ? Number(f.value) : null;
+      else filters[key] = f.value;
+      refreshTable();
+    });
+
+    document.addEventListener('click', function (e) {
+      const view = e.target.closest('[data-view]');
+      if (view) { openOrder(Number(view.getAttribute('data-view'))); return; }
+      const adv = e.target.closest('[data-advance]');
+      if (adv) {
+        const id = Number(adv.getAttribute('data-advance'));
+        Print.advanceProductionStatus(id);
+        const order = Print.get().orders.find((o) => o.id === id);
+        UI.notify(UI.t('production.advancedTo', { stage: UI.t('stages.' + order.stage) }), 'success');
+        refreshTable();
+        openOrder(id);
+        return;
+      }
+    });
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

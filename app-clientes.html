@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Gráfica — Impressão &amp; Pedidos</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/print.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app" data-guard="true">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    function clientOrders(id) {
+      return Query.ordersForClient(Print.get().orders, id);
+    }
+
+    function buildColumns() {
+      const t = UI.t, icon = UI.icon;
+      return [
+        { key: 'name', header: t('clients.name'), render: (c) => '<button type="button" data-view="' + c.id + '" class="flex items-center gap-3">' + UI.avatar({ src: c.avatar, name: c.name, size: 'sm' }) + '<div class="text-left"><p class="font-medium text-heading hover:text-brand-600">' + c.name + '</p><p class="text-xs text-muted">' + c.company + '</p></div></button>' },
+        { key: 'email', header: t('clients.contact'), sortable: false, render: (c) => '<div><p class="text-body">' + c.email + '</p><p class="text-xs text-muted">' + c.phone + '</p></div>' },
+        { key: 'type', header: t('clients.type'), render: (c) => UI.badge(c.type === 'empresa' ? t('clients.typeCompany') : t('clients.typePerson'), c.type === 'empresa' ? 'brand' : 'gray') },
+        { key: 'city', header: t('clients.city'), render: (c) => '<span class="text-muted">' + c.city + '</span>' },
+        { key: 'orders', header: t('clients.orders'), sortable: false, render: (c) => { const n = clientOrders(c.id).length; return t('clients.ordersCount', { count: n }); } },
+        { key: 'actions', header: '', sortable: false, render: (c) => '<div class="flex justify-end"><button type="button" data-view="' + c.id + '" class="rounded-md p-1.5 text-muted hover:bg-gray-100 hover:text-brand-600 dark:hover:bg-gray-800" aria-label="' + t('clients.view') + '">' + icon('eye', { size: 16 }) + '</button></div>' },
+      ];
+    }
+
+    function drawerBody(client) {
+      const t = UI.t;
+      const orders = clientOrders(client.id);
+      const totalSpent = orders.reduce((s, o) => s + o.total, 0);
+      const ordersHtml = orders.length
+        ? orders.map((o) =>
+            '<div class="flex items-center justify-between rounded-xl border border-themed surface-card p-3"><div><div class="flex items-center gap-2"><span class="text-sm font-medium text-heading">' + o.code + '</span>' + UI.statusPill(o.stage, 'sm') + '</div><p class="mt-0.5 text-xs text-muted">' + (o.items[0] ? o.items[0].name : '') + ' · ' + UI.fmtDate(o.createdAt) + '</p></div><span class="text-sm font-semibold text-heading">' + UI.fmt(o.total) + '</span></div>'
+          ).join('')
+        : '<p class="rounded-xl border border-dashed border-themed p-4 text-center text-sm text-muted">' + t('clients.noOrders') + '</p>';
+      return (
+        '<div class="space-y-6"><div class="flex items-center gap-3">' + UI.avatar({ src: client.avatar, name: client.name, size: 'lg' }) +
+        '<div><p class="text-lg font-semibold text-heading">' + client.name + '</p><p class="text-sm text-muted">' + client.company + ' · ' + client.city + '</p></div></div>' +
+        '<div class="grid grid-cols-2 gap-3"><div class="rounded-xl border border-themed surface-card p-4"><p class="text-xs text-muted">' + t('clients.orders') + '</p><p class="mt-1 text-xl font-bold text-heading">' + UI.fmtNum(orders.length) + '</p></div>' +
+        '<div class="rounded-xl border border-themed surface-card p-4"><p class="text-xs text-muted">' + t('clients.totalSpent') + '</p><p class="mt-1 text-xl font-bold text-brand-600 dark:text-brand-400">' + UI.fmt(totalSpent) + '</p></div></div>' +
+        '<div class="space-y-2 text-sm"><div class="flex justify-between"><span class="text-muted">' + t('clients.contact') + '</span><span class="text-body">' + client.email + '</span></div><div class="flex justify-between"><span class="text-muted">Tel.</span><span class="text-body">' + client.phone + '</span></div></div>' +
+        '<div><h3 class="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">' + t('clients.clientOrders') + '</h3><div class="space-y-2">' + ordersHtml + '</div></div>' +
+        '</div>'
+      );
+    }
+
+    function openClient(id) {
+      const client = Data.clientById(id);
+      if (!client) return;
+      const dr = document.getElementById('client-drawer');
+      dr.querySelector('[data-drawer-title]').textContent = client.name;
+      dr.querySelector('[data-drawer-body]').innerHTML = drawerBody(client);
+      UI.openDrawer('client-drawer');
+    }
+
+    window.renderPage = function () {
+      const t = UI.t;
+      document.getElementById('page').innerHTML =
+        UI.pageHeader({ title: t('clients.title'), subtitle: t('clients.subtitle') }) +
+        UI.dataTable({ id: 'clients-table', columns: buildColumns(), rows: [...Print.get().clients], pageSize: 8, searchKeys: ['name', 'email', 'company', 'city'] }) +
+        UI.drawer('client-drawer', { title: '' });
+      UI.renderTable('clients-table');
+    };
+
+    document.addEventListener('click', function (e) {
+      const view = e.target.closest('[data-view]');
+      if (view) openClient(Number(view.getAttribute('data-view')));
+    });
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>
